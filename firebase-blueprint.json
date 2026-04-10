@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "photoURL": { "type": "string", "description": "User profile photo URL" },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "User role" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when user was created" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Service application request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Application ID" },
+        "userId": { "type": "string", "description": "UID of the user who submitted the application" },
+        "serviceType": { "type": "string", "enum": ["pan_correction", "address_update", "other"], "description": "Type of service requested" },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "rejected"], "description": "Current status of the application" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "paid", "verifying"], "description": "Payment status" },
+        "transactionId": { "type": "string", "description": "Manual payment transaction ID" },
+        "formData": { "type": "object", "description": "Form data specific to the service" },
+        "documentUrls": { "type": "array", "items": { "type": "string" }, "description": "URLs of uploaded documents" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when application was submitted" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Timestamp when application was last updated" }
+      },
+      "required": ["userId", "serviceType", "status", "paymentStatus", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Payment transaction record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Payment ID" },
+        "userId": { "type": "string", "description": "UID of the user who made the payment" },
+        "applicationId": { "type": "string", "description": "ID of the application this payment is for" },
+        "amount": { "type": "number", "description": "Payment amount" },
+        "currency": { "type": "string", "description": "Payment currency" },
+        "stripeSessionId": { "type": "string", "description": "Stripe Session ID" },
+        "status": { "type": "string", "enum": ["pending", "succeeded", "failed"], "description": "Payment status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when payment was initiated" }
+      },
+      "required": ["userId", "applicationId", "amount", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents"
+    },
+    "/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Service application documents"
+    },
+    "/payments/{paymentId}": {
+      "schema": "Payment",
+      "description": "Payment transaction documents"
+    }
+  }
+}

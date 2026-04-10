@@ -1,0 +1,129 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId}
+// Fields:
+//   - uid: string (required) - Firebase Auth UID
+//   - email: string (required) - User email address
+//   - displayName: string (optional) - User display name
+//   - photoURL: string (optional) - User profile photo URL
+//   - role: string (required, ['user', 'admin']) - User role
+//   - createdAt: timestamp (required) - Timestamp when user was created
+//
+// Collection: applications
+// Document ID: {applicationId}
+// Fields:
+//   - userId: string (required) - UID of the user who submitted the application
+//   - serviceType: string (required, ['pan_correction', 'address_update', 'other']) - Type of service requested
+//   - status: string (required, ['pending', 'processing', 'completed', 'rejected']) - Current status of the application
+//   - paymentStatus: string (required, ['unpaid', 'paid']) - Payment status
+//   - formData: map (required) - Form data specific to the service
+//   - documentUrls: list (optional) - URLs of uploaded documents
+//   - createdAt: timestamp (required) - Timestamp when application was submitted
+//   - updatedAt: timestamp (required) - Timestamp when application was last updated
+//
+// Collection: payments
+// Document ID: {paymentId}
+// Fields:
+//   - userId: string (required) - UID of the user who made the payment
+//   - applicationId: string (required) - ID of the application this payment is for
+//   - amount: number (required) - Payment amount
+//   - currency: string (required) - Payment currency
+//   - stripeSessionId: string (required) - Stripe Session ID
+//   - status: string (required, ['pending', 'succeeded', 'failed']) - Payment status
+//   - createdAt: timestamp (required) - Timestamp when payment was initiated
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "anshu09121266@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             data.role in ['user', 'admin'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return hasOnlyAllowedFields(['userId', 'serviceType', 'status', 'paymentStatus', 'transactionId', 'formData', 'documentUrls', 'createdAt', 'updatedAt']) &&
+             data.userId == request.auth.uid &&
+             data.serviceType in ['pan_correction', 'address_update', 'other'] &&
+             data.status in ['pending', 'processing', 'completed', 'rejected'] &&
+             data.paymentStatus in ['unpaid', 'paid', 'verifying'] &&
+             data.formData is map &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return hasOnlyAllowedFields(['userId', 'applicationId', 'amount', 'currency', 'stripeSessionId', 'status', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.amount is number &&
+             data.status in ['pending', 'succeeded', 'failed'] &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (request.resource.data.role == 'user' || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+    }
+
+    match /applications/{applicationId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidApplication(request.resource.data) && request.resource.data.status == 'pending' && request.resource.data.paymentStatus == 'unpaid';
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && 
+         isValidApplication(request.resource.data) && 
+         request.resource.data.status == resource.data.status &&
+         request.resource.data.paymentStatus == resource.data.paymentStatus) ||
+        isAdmin()
+      );
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidPayment(request.resource.data);
+      allow update: if isAdmin();
+    }
+  }
+}
